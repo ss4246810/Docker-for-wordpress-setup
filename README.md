@@ -57,3 +57,24 @@ Use `docker compose down` to stop the stack and preserve those volumes. `docker 
 If startup fails, look at `docker compose ps -a` and `docker compose logs --tail=50 db wordpress`. PHP debug messages are available in `wp-content/debug.log` inside the WordPress container after the first message is logged.
 
 This Compose setup is for local development. For WordPress hosting, use the host's WordPress installation and deploy your custom plugin and theme there.
+
+## Export your local database for cPanel
+
+Complete the local WordPress installer before exporting. With Docker running, use Bash, macOS Terminal, Git Bash, or WSL from the repository root:
+
+```sh
+docker compose up -d
+mkdir -p backups
+docker compose exec -T db sh -c \
+  'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump --single-transaction --no-tablespaces -u "$MYSQL_USER" "$MYSQL_DATABASE"' \
+  > "backups/wordpress-$(date +%Y%m%d-%H%M%S).sql"
+```
+
+The command writes a timestamped SQL file under `backups/`. If the export prints an error, treat the output file as incomplete and retry after fixing the error. Git ignores SQL exports. Keep them private because they contain WordPress account records and site data.
+
+1. In cPanel, create an empty database and assign a database user with privileges on it. In **phpMyAdmin**, select that database, open **Import**, choose the SQL file, and submit it. Use a fresh database to avoid replacing existing tables.
+2. Configure hosted WordPress to use the destination database name, database user, password, and host. Check that `$table_prefix` in `wp-config.php` matches the imported tables, usually `wp_`.
+3. Use a WordPress-aware migration tool to update URLs from your actual local address to your hosted HTTPS domain. Upload your plugin and theme separately and copy any files from `wp-content/uploads/`. The SQL export contains attachment records, while the media files live in the WordPress volume.
+4. Check that you can reach the homepage, sign in to WordPress admin, and load any migrated images. Keep the SQL file outside the public web root.
+
+See [cPanel phpMyAdmin](https://docs.cpanel.net/cpanel/databases/phpmyadmin/) and the [WordPress migration guide](https://developer.wordpress.org/advanced-administration/upgrade/migrating/).
